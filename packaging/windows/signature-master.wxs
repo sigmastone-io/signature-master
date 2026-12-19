@@ -77,7 +77,7 @@
         <Shortcut
             Id="StartMenuEntry"
             Name="Signature Master"
-            Description="Signing desk for Sigmastone releases"
+            Description="Code signing desk for CI release jobs"
             Target="[INSTALLFOLDER]signature-master.exe"
             WorkingDirectory="INSTALLFOLDER"
             Icon="SignatureMasterIcon" />

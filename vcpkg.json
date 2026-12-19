@@ -2,7 +2,7 @@
   "$schema": "https://raw.githubusercontent.com/microsoft/vcpkg-tool/main/docs/vcpkg.schema.json",
   "name": "signature-master",
   "version-string": "0.2.1",
-  "description": "Signing desk for Sigmastone releases",
+  "description": "Code signing desk for CI release jobs",
   "builtin-baseline": "9eec002df1cd109f8f104cd966a763daf9751489",
   "dependencies": [
     {

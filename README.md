@@ -5,16 +5,19 @@
 
 A signing desk for code signing certificates that cannot be copied into CI. Signature Master runs
 on the Windows machine where the certificate is usable, listens for release jobs over a small
-REST API, and
-signs the files they send with `signtool`, once a person at the desk has said yes, or on its own
-for requests that prove where they come from.
+REST API, and signs the files they send with `signtool`, once a person at the desk has said yes,
+or on its own for requests that prove where they come from.
+
+Any CI system can send requests. A run on GitHub Actions can also prove where it comes from with
+its OIDC token, which is what lets the desk sign without asking; the desk verifies no other CI
+system's identity yet, so their requests wait for a person.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="doc/screenshots/requests-dark.png">
   <img alt="The Requests page: a pending request from a GitHub Actions run, its checks all passed, with Sign and Reject" src="doc/screenshots/requests-light.png">
 </picture>
 
-## Why
+## Purpose
 
 A code signing key today lives on a smart card, a USB token or a CA's cloud signing service
 (Certum SimplySign, for one), and none of them can be copied into a CI secret. Nor should they
@@ -26,7 +29,7 @@ without moving the key:
   plugged in there, or the cloud signing client logged in there, where its own dialogs can
   appear;
 - a release job uploads its unsigned files to the desk, waits, and downloads the signed copies;
-- the job proves which repository, ref, commit and run it is with its GitHub Actions OIDC token,
+- a GitHub Actions job proves which repository, ref, commit and run it is with its OIDC token,
   bound to the exact request it sends, so a request cannot be forged or replayed;
 - a person approves each request on screen, or, when they choose to, the desk signs requests
   whose every check passed without asking.
@@ -83,13 +86,14 @@ Download `signature-master-<version>-x64.msi` from the
 installs per machine into `C:\Program Files\Signature Master` with a Start menu shortcut, and
 closes a running desk before an upgrade.
 
-**The MSI is not code-signed yet.** SmartScreen warns when it is opened ("Windows protected your
-PC": More info, Run anyway). Each release carries a `.sha256` file; check the download against it
-first:
+The MSI and the executable in it are Authenticode-signed; the Digital Signatures tab of either
+names the publisher. Until the publisher has built up reputation, SmartScreen may still warn when
+the MSI is opened ("Windows protected your PC"; More info shows the publisher). Each release also
+carries a `.sha256` file to check the download against:
 
 ```powershell
-(Get-FileHash .\signature-master-0.1.0-x64.msi -Algorithm SHA256).Hash
-Get-Content .\signature-master-0.1.0-x64.msi.sha256
+(Get-FileHash .\signature-master-0.2.1-x64.msi -Algorithm SHA256).Hash
+Get-Content .\signature-master-0.2.1-x64.msi.sha256
 ```
 
 ## Quick start
@@ -98,10 +102,10 @@ Get-Content .\signature-master-0.1.0-x64.msi.sha256
    desk in the tray, and only the tray menu quits it.
 2. In **Settings, Certificate**, choose your code signing certificate from the user store. To try
    things first, **Make a test certificate** creates a self-signed one
-   (`CN=Sigmastone Test Signing`, three months). It is trusted by nobody: never publish anything
-   signed with it.
-3. In **Settings, Who may ask**, set the GitHub owner, the repositories and the ref pattern that may
-   send requests. Automatic signing needs all three set.
+   (`CN=Signature Master Test Signing`, three months). It is trusted by nobody: never publish
+   anything signed with it.
+3. In **Settings, Access**, set the GitHub owner, the repositories and the ref pattern that may
+   send requests. They start empty. Automatic signing needs all three set.
 4. In **Settings, Listening**, check the address and port (`0.0.0.0:7443`), and allow the desk
    through Windows Firewall when Windows asks.
 5. From another machine, check that the desk answers:
@@ -147,6 +151,10 @@ the timestamp, and only then replaces the originals in place. Any other outcome 
 the desk's reason. Outside Actions it sends no token and the desk lists the request as
 unverified, which is how a file is re-signed by hand. `-AllowUntrustedSigner` accepts the
 self-signed test certificate and is never for a release.
+
+From another CI system, give the script what the `GITHUB_*` variables would have said:
+`-Repository`, `-Ref`, `-Commit`, `-RunId` and, if there is one, `-RunUrl`. The request goes
+without a token, so the desk lists it as unverified and a person signs or rejects it at the desk.
 
 The routes, the manifest, the request and its states are in
 [doc/02. rest-api.md](doc/02.%20rest-api.md).
@@ -200,8 +208,8 @@ the desk itself takes files up to 512 MiB.
 
 ## Using Certum SimplySign
 
-Sigmastone signs with a Certum code signing certificate held in Certum's cloud. The setup on the
-desk's machine, once:
+A Certum code signing certificate held in Certum's cloud works with the desk unchanged. The setup
+on the desk's machine, once:
 
 1. Activate the SimplySign mobile app with the code from Certum. It generates the one-time tokens
    SimplySign Desktop logs in with.
@@ -282,8 +290,12 @@ with `cmake --build --preset dev --target icon` and committed.
 [`.github/workflows/build.yml`](.github/workflows/build.yml) builds and tests every push to `dev`
 and every pull request on a self-hosted Windows runner. A `v*` tag on a commit in `dev` also
 builds the MSI and publishes it with its SHA-256 checksum as a GitHub Release; a tag with a suffix
-(`v0.1.0-rc.1`) makes a pre-release. The first run on a runner builds Qt, which takes an hour or
-more; later runs restore it from vcpkg's binary cache on the runner.
+(`v0.1.0-rc.1`) makes a pre-release. A tag run has the executable and then the MSI signed by a
+signing desk, and checks the signatures in the finished MSI, before anything is published.
+
+The first run on a runner builds Qt, which takes an hour or more; later runs restore it from
+vcpkg's binary cache on the runner. The packages a build used are also kept in the GitHub Actions
+cache, so a new runner restores them from there instead of building Qt.
 
 ## Documents
 
@@ -291,6 +303,7 @@ more; later runs restore it from vcpkg's binary cache on the runner.
   and dialogs.
 - [doc/02. rest-api.md](doc/02.%20rest-api.md): the routes a release job calls, the manifest, the
   request and its checks.
+- [doc/03. gui-text-style.md](doc/03.%20gui-text-style.md): how the text in the window is written.
 - [doc/screenshots.md](doc/screenshots.md): every page and state.
 
 ## Licence

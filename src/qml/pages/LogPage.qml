@@ -17,7 +17,7 @@ Item {
 
     FileDialog {
         id: exportDialog
-        title: "Export the signature log"
+        title: "Signature log export"
         fileMode: FileDialog.SaveFile
         defaultSuffix: "csv"
         nameFilters: ["CSV (*.csv)"]
@@ -46,7 +46,7 @@ Item {
 
                 Label {
                     Layout.fillWidth: true
-                    text: "Every signature, refusal and rejection, appended and never edited. This is what you read if the certificate ever has to be revoked."
+                    text: "Every signature, refusal and rejection, appended and never edited"
                     color: Theme.muted
                     wrapMode: Text.WordWrap
                 }

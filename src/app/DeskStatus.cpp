@@ -101,8 +101,8 @@ QString DeskStatus::makeTestCertificate() {
          QStringLiteral("-NonInteractive"),
          QStringLiteral("-Command"),
          QStringLiteral("(New-SelfSignedCertificate -Type CodeSigningCert "
-                        "-Subject 'CN=Sigmastone Test Signing' "
-                        "-FriendlyName 'Sigmastone Test Signing (not for distribution)' "
+                        "-Subject 'CN=Signature Master Test Signing' "
+                        "-FriendlyName 'Signature Master Test Signing (not for distribution)' "
                         "-CertStoreLocation Cert:\\CurrentUser\\My "
                         "-NotAfter (Get-Date).AddMonths(3) -KeyExportPolicy NonExportable)"
                         ".Thumbprint")});

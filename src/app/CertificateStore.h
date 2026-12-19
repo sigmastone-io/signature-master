@@ -13,7 +13,7 @@
 struct CertificateInfo {
     bool found = false;
     QString thumbprint; // SHA-1, lower-case hex, no separators
-    QString subject;    // simple display name, e.g. "Sigmastone Test Signing"
+    QString subject;    // simple display name, e.g. "Signature Master Test Signing"
     QString issuer;
     QDateTime notAfter;
     bool selfSigned = false;

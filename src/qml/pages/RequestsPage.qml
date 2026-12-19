@@ -207,7 +207,7 @@ RowLayout {
 
                     Label {
                         Layout.fillWidth: true
-                        text: Requests.filter === "all" ? "No requests yet" : "Nothing here"
+                        text: Requests.filter === "all" ? "No requests yet" : "No matching requests"
                         font.weight: Font.Medium
                         horizontalAlignment: Text.AlignHCenter
                     }
@@ -265,7 +265,7 @@ RowLayout {
 
             Label {
                 Layout.fillWidth: true
-                text: "Select a request"
+                text: "No request selected"
                 font.pixelSize: 16
                 font.weight: Font.Medium
                 horizontalAlignment: Text.AlignHCenter
@@ -273,7 +273,7 @@ RowLayout {
 
             Label {
                 Layout.fillWidth: true
-                text: "Its facts, checks and files appear here. Signing happens on this screen and nowhere else."
+                text: "Select a request to see its facts, checks and files. Signing happens on this screen and nowhere else."
                 color: Theme.muted
                 wrapMode: Text.WordWrap
                 horizontalAlignment: Text.AlignHCenter
@@ -362,7 +362,7 @@ RowLayout {
                         }
 
                         Fact {
-                            label: "Authenticated as"
+                            label: "Identity"
                             value: page.request ? page.request.authenticatedAs : ""
                         }
                     }

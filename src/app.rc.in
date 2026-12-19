@@ -22,7 +22,7 @@ BEGIN
         BLOCK "040904b0"
         BEGIN
             VALUE "CompanyName", "Sigmastone OÜ"
-            VALUE "FileDescription", "Signing desk for Sigmastone releases"
+            VALUE "FileDescription", "Code signing desk for CI release jobs"
             VALUE "FileVersion", "@SM_VERSION_FULL@"
             VALUE "InternalName", "signature-master"
             VALUE "LegalCopyright", "Copyright © 2026 Sigmastone OÜ"

@@ -55,9 +55,10 @@ Listening: the address, the port and the work directory.
 
 ![Settings, Listening](screenshots/settings-listening.png)
 
-Who may ask: the GitHub owner, the repositories and the refs a request must come from.
+Access: the GitHub owner, the repositories and the refs a request must come from. All three are
+empty on a new installation except the ref pattern.
 
-![Settings, Who may ask](screenshots/settings-callers.png)
+![Settings, Access](screenshots/settings-callers.png)
 
 ## Notices and the tray
 

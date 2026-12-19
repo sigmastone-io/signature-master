@@ -33,7 +33,7 @@ int main(int argc, char* argv[]) {
     QGuiApplication::setQuitOnLastWindowClosed(false);
 
     QCommandLineParser parser;
-    parser.setApplicationDescription(QStringLiteral("Signing desk for Sigmastone releases"));
+    parser.setApplicationDescription(QStringLiteral("Code signing desk for CI release jobs"));
     parser.addHelpOption();
     parser.addVersionOption();
     const QCommandLineOption hiddenOption(

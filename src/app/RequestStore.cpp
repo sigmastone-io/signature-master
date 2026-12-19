@@ -134,7 +134,7 @@ RequestStore::Reply RequestStore::create(const QJsonObject& manifest, const Auth
 
     // The checks, in the order the window shows them.
     request.checks.append({QLatin1String(kIdentity),
-                           QStringLiteral("Caller identity verified through GitHub"),
+                           QStringLiteral("Caller identity"),
                            auth.outcome,
                            auth.detail});
 
@@ -143,40 +143,40 @@ RequestStore::Reply RequestStore::create(const QJsonObject& manifest, const Auth
     const QString owner = m_settings->allowedOwner();
     if (owner.isEmpty()) {
         request.checks.append({QLatin1String(kOwner),
-                               QStringLiteral("Owner is allowed"),
+                               QStringLiteral("Owner"),
                                CheckOutcome::Unverified,
                                QStringLiteral("no allowed owner is set in Settings")});
     } else {
         const bool ownerAllowed = request.owner() == owner;
         request.checks.append(
             {QLatin1String(kOwner),
-             QStringLiteral("Owner is %1").arg(owner),
+             QStringLiteral("Owner"),
              ownerAllowed ? CheckOutcome::Passed : CheckOutcome::Failed,
-             ownerAllowed ? QString()
+             ownerAllowed ? QStringLiteral("%1 is the allowed owner").arg(owner)
                           : QStringLiteral("owner %1 is not %2").arg(request.owner(), owner)});
     }
 
     const QStringList repositories = m_settings->allowedRepositories();
     if (repositories.isEmpty()) {
         request.checks.append({QLatin1String(kRepository),
-                               QStringLiteral("Repository is on the allow list"),
+                               QStringLiteral("Repository"),
                                CheckOutcome::Unverified,
                                QStringLiteral("no repositories are allowed in Settings yet")});
     } else {
         const bool repositoryAllowed = repositories.contains(request.name());
         request.checks.append(
             {QLatin1String(kRepository),
-             QStringLiteral("Repository is on the allow list"),
+             QStringLiteral("Repository"),
              repositoryAllowed ? CheckOutcome::Passed : CheckOutcome::Failed,
              repositoryAllowed
-                 ? QString()
+                 ? QStringLiteral("%1 is on the allow list").arg(request.name())
                  : QStringLiteral("%1 is not on the allow list").arg(request.name())});
     }
 
     const QString pattern = m_settings->allowedRefs();
     if (pattern.isEmpty()) {
         request.checks.append({QLatin1String(kRef),
-                               QStringLiteral("Ref is allowed"),
+                               QStringLiteral("Ref"),
                                CheckOutcome::Unverified,
                                QStringLiteral("no ref pattern is set in Settings")});
     } else {
@@ -185,9 +185,9 @@ RequestStore::Reply RequestStore::create(const QJsonObject& manifest, const Auth
         const bool refAllowed = refPattern.match(request.ref).hasMatch();
         request.checks.append(
             {QLatin1String(kRef),
-             QStringLiteral("Ref matches %1").arg(pattern),
+             QStringLiteral("Ref"),
              refAllowed ? CheckOutcome::Passed : CheckOutcome::Failed,
-             refAllowed ? QString()
+             refAllowed ? QStringLiteral("%1 matches %2").arg(request.ref, pattern)
                         : QStringLiteral("ref %1 does not match %2").arg(request.ref, pattern)});
     }
 
@@ -195,7 +195,7 @@ RequestStore::Reply RequestStore::create(const QJsonObject& manifest, const Auth
     const bool certificateUsable =
         certificate.found && certificate.notAfter > QDateTime::currentDateTimeUtc();
     request.checks.append({QLatin1String(kCertificate),
-                           QStringLiteral("A signing certificate is in place"),
+                           QStringLiteral("Certificate"),
                            certificateUsable ? CheckOutcome::Passed : CheckOutcome::Failed,
                            certificateUsable   ? certificate.subject
                            : certificate.found ? QStringLiteral("the certificate has expired")
@@ -203,7 +203,7 @@ RequestStore::Reply RequestStore::create(const QJsonObject& manifest, const Auth
 
     request.checks.append(
         {QLatin1String(kFiles),
-         QStringLiteral("Every file matches its manifest hash"),
+         QStringLiteral("File hashes"),
          CheckOutcome::Pending,
          QStringLiteral("waiting for %1").arg(filesSummary(request.files.size()))});
 

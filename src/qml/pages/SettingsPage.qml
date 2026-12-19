@@ -16,19 +16,19 @@ Item {
     readonly property var sections: [{
             "title": "Signing",
             "icon": "icons/pen.svg",
-            "blurb": "What the desk does when a request passes its checks."
+            "blurb": "Approval, PIN and start-up"
         }, {
             "title": "Certificate",
             "icon": "icons/certificate.svg",
-            "blurb": "The key that signs, and the timestamp that outlives it."
+            "blurb": "Signing key and timestamp server"
         }, {
             "title": "Listening",
             "icon": "icons/network.svg",
-            "blurb": "Where release jobs reach this desk."
+            "blurb": "Address and port for release jobs"
         }, {
-            "title": "Who may ask",
+            "title": "Access",
             "icon": "icons/key.svg",
-            "blurb": "The GitHub runs this desk accepts."
+            "blurb": "Allowed owner, repositories and refs"
         }]
 
     Rectangle {
@@ -123,7 +123,7 @@ Item {
                         Layout.leftMargin: 8
                         // A break opportunity after each separator, so the path wraps between
                         // folder names rather than inside one.
-                        text: "Saved as you change them, in " + Settings.filePath.replace(/\\/g, "\\\u200B")
+                        text: "Settings file, saved on every change: " + Settings.filePath.replace(/\\/g, "\\\u200B")
                         wrapMode: Text.WrapAtWordBoundaryOrAnywhere
                         color: Theme.subtle
                         font.pixelSize: 11
@@ -411,13 +411,13 @@ Item {
                             }
                         }
 
-                        // Who may ask.
+                        // Access.
                         ColumnLayout {
                             spacing: 18
 
                             Label {
                                 Layout.fillWidth: true
-                                text: "A GitHub Actions run proves itself with its OIDC token, bound to the request it sends; the desk checks the token against GitHub's keys and these three rules. A request without a token is listed as unverified: you can still approve it by hand, it is never signed automatically. A rule left empty is no rule: its check is unverified too, so set the owner and the repositories before turning on automatic signing."
+                                text: "Any CI system can send requests. A GitHub Actions run can also prove where it comes from with its OIDC token, bound to the request it sends; the desk checks the token against GitHub's keys and these three rules. A request without a token is listed as unverified: you can still approve it by hand, and it is never signed automatically. A rule left empty is no rule: its check is unverified too, so set the owner and the repositories before turning on automatic signing."
                                 wrapMode: Text.WordWrap
                                 color: Theme.muted
                             }

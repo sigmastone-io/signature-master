@@ -15,7 +15,7 @@ class Settings;
 // Who is asking, and whether that can be trusted.
 struct AuthResult {
     CheckOutcome outcome = CheckOutcome::Unverified;
-    QString identity; // what the desk shows under "Authenticated as"
+    QString identity; // what the desk shows under "Identity"
     QString detail;   // the check's explanation
 };
 
