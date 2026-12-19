@@ -135,9 +135,6 @@
     <SetProperty Id="SM_REMOVESETTINGS" Value="[SM_ROAMINGDIR]"
         After="AskAboutUserData" Sequence="execute"
         Condition="SM_REMOVING AND REMOVEUSERDATA=&quot;1&quot;" />
-    <SetProperty Id="SM_REMOVEDATA" Value="[SM_DATADIR]"
-        After="SetSM_REMOVESETTINGS" Sequence="execute"
-        Condition="SM_REMOVING AND REMOVEUSERDATA=&quot;1&quot;" />
 
     <Binary Id="UninstallActions" SourceFile="$(var.ActionsDll)" />
     <CustomAction
@@ -162,13 +159,19 @@
     </InstallExecuteSequence>
 
     <ComponentGroup Id="Removal" Directory="INSTALLFOLDER">
-      <!-- Per user, like the shortcut: keyed on a per-user value. A property that is not set
-           leaves its row out, so the rows on request do nothing unless the answer was Yes. -->
+      <!-- Per user, like the shortcut: keyed on a per-user value. A RemoveFile or RemoveFolder
+           row whose property is not set is left out, so the settings row does nothing unless
+           the answer was Yes. RemoveFolderEx instead stops at the first row whose property is
+           not set, and skips the rows after it; each of its rows therefore carries the
+           condition under which it applies, which it checks before the property. -->
       <Component Id="UserDataRemoval" Guid="0b7e4d6a-58c1-4f2e-a3d9-7c6e1b9f2d58">
         <RegistryValue Root="HKCU" Key="Software\Sigmastone\SignatureMaster" Name="UserDataRemoval" Type="integer" Value="1" KeyPath="yes" />
-        <util:RemoveFolderEx Id="RemoveCache" Property="SM_CACHEDIR" On="uninstall" />
-        <util:RemoveFolderEx Id="RemoveWork" Property="SM_WORKDIR" On="uninstall" />
-        <util:RemoveFolderEx Id="RemoveData" Property="SM_REMOVEDATA" On="uninstall" />
+        <util:RemoveFolderEx Id="RemoveCache" Property="SM_CACHEDIR" On="uninstall"
+            Condition="SM_REMOVING" />
+        <util:RemoveFolderEx Id="RemoveWork" Property="SM_WORKDIR" On="uninstall"
+            Condition="SM_REMOVING" />
+        <util:RemoveFolderEx Id="RemoveData" Property="SM_DATADIR" On="uninstall"
+            Condition="SM_REMOVING AND REMOVEUSERDATA=&quot;1&quot;" />
         <RemoveFile Id="RemoveSettings" Property="SM_REMOVESETTINGS" Name="SignatureMaster.ini" On="uninstall" />
         <RemoveFolder Id="RemoveDataFolder" Property="SM_DATADIR" On="uninstall" />
         <RemoveFolder Id="RemoveLocalFolder" Property="SM_LOCALDIR" On="uninstall" />
