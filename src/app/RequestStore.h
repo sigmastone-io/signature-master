@@ -41,7 +41,9 @@ public:
     void setLog(SignatureLog* log);
 
     // POST /requests. 201 when accepted, 403 when refused (the request is still listed), 400 when
-    // the manifest is malformed (nothing is listed).
+    // the manifest is malformed (nothing is listed). A request whose only failed checks are the
+    // owner, repository and ref rules is accepted unless Settings says to refuse automatically;
+    // it then waits for the signer to sign it anyway or reject it.
     Reply create(const QJsonObject& manifest, const AuthResult& auth);
     // PUT /requests/{id}/files/{name}.
     Reply receiveFile(const QString& id, const QString& name, const QByteArray& bytes);
@@ -56,6 +58,8 @@ public:
     bool reject(const QString& id, const QString& reason);
 
     // From the signing service: pending -> signing, then one file at a time to signed or failed.
+    // A request with failed checks starts signing only for a person, never for "automatic", and
+    // is marked as overridden.
     bool beginSigning(const QString& id, const QString& by);
     bool markFileSigning(const QString& id, const QString& name);
     bool markFileSigned(const QString& id, const QString& name, const QString& signedPath);
@@ -83,6 +87,8 @@ Q_SIGNALS:
 private:
     SigningRequest* mutableFind(const QString& id);
     static RequestFile* fileOf(SigningRequest& request, const QString& name);
+    // Every failed check is one a person may sign over: owner, repository or ref.
+    static bool overridable(const SigningRequest& request);
     void transition(SigningRequest& request, RequestState state, const QString& reason);
     void record(const SigningRequest& request, RequestState state);
     void expireStale();

@@ -15,6 +15,8 @@ RowLayout {
     property var request: null
     // Bumped by a timer so the ages in the list keep moving.
     property int tick: 0
+    // Room the toasts take at the bottom of the window; the detail pane ends above it.
+    property real bottomInset: 0
 
     spacing: 0
 
@@ -546,6 +548,40 @@ RowLayout {
                     }
                 }
 
+                // Failed checks on an open request: the desk refuses it unless the signer signs
+                // it anyway.
+                Rectangle {
+                    visible: page.request !== null && page.request.refusedByChecks
+                    Layout.fillWidth: true
+                    implicitHeight: refusalColumn.implicitHeight + 24
+                    radius: 8
+                    color: Theme.bannerErrorBackground
+                    border.color: Theme.refused
+
+                    ColumnLayout {
+                        id: refusalColumn
+                        anchors.left: parent.left
+                        anchors.right: parent.right
+                        anchors.top: parent.top
+                        anchors.margins: 12
+                        spacing: 4
+
+                        Label {
+                            Layout.fillWidth: true
+                            text: "Refused by the checks"
+                            font.weight: Font.DemiBold
+                            color: Theme.bannerErrorForeground
+                        }
+
+                        Label {
+                            Layout.fillWidth: true
+                            text: page.request ? page.request.failedChecks + ". Sign it anyway only if you know why the checks fail, for example a rule in Settings, Access that is out of date. The signature log records it as signed over failed checks. Reject sends the job the reason below, or the failed checks." : ""
+                            color: Theme.bannerErrorForeground
+                            wrapMode: Text.WordWrap
+                        }
+                    }
+                }
+
                 Rectangle {
                     Layout.fillWidth: true
                     height: 1
@@ -573,14 +609,18 @@ RowLayout {
                     Button {
                         text: "Reject"
                         onClicked: {
-                            if (page.request && Requests.reject(page.request.id, reasonField.text)) {
+                            if (!page.request) {
+                                return;
+                            }
+                            const reason = reasonField.text.trim().length > 0 || !page.request.refusedByChecks ? reasonField.text : page.request.failedChecks;
+                            if (Requests.reject(page.request.id, reason)) {
                                 reasonField.text = "";
                             }
                         }
                     }
 
                     Button {
-                        text: page.request ? "Sign " + page.fileWord(page.request.fileCount) : "Sign"
+                        text: page.request ? (page.request.refusedByChecks ? "Sign anyway" : "Sign " + page.fileWord(page.request.fileCount)) : "Sign"
                         enabled: page.request !== null && Desk.certificateFound && !Desk.certificateExpired
                         highlighted: enabled
                         ToolTip.visible: hovered && !enabled
@@ -622,10 +662,16 @@ RowLayout {
 
                     Label {
                         Layout.fillWidth: true
-                        text: page.request ? (page.request.state === "received" ? "Waiting for the job to upload " + page.fileWord(page.request.fileCount) + "." : page.request.stateLabel + (page.request.reason.length > 0 ? ": " + page.request.reason : "") + (page.request.approvedBy.length > 0 ? (page.request.state === "rejected" ? " (rejected by " : " (approved by ") + page.request.approvedBy + ")" : "") + ", " + page.request.updatedAt.toLocaleString(Qt.locale(), "yyyy-MM-dd HH:mm")) : ""
+                        text: page.request ? (page.request.state === "received" ? "Waiting for the job to upload " + page.fileWord(page.request.fileCount) + "." : page.request.stateLabel + (page.request.reason.length > 0 ? ": " + page.request.reason : "") + (page.request.approvedBy.length > 0 ? (page.request.state === "rejected" ? " (rejected by " : " (approved by ") + page.request.approvedBy + (page.request.overridden ? " over failed checks" : "") + ")" : "") + ", " + page.request.updatedAt.toLocaleString(Qt.locale(), "yyyy-MM-dd HH:mm")) : ""
                         wrapMode: Text.WordWrap
                         color: page.request && (page.request.state === "refused" || page.request.state === "rejected" || page.request.state === "failed") ? Theme.refused : Theme.muted
                     }
+                }
+
+                // The toasts cover the bottom of the window; the pane scrolls past them.
+                Item {
+                    Layout.fillWidth: true
+                    implicitHeight: page.bottomInset
                 }
             }
         }

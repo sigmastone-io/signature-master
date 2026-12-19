@@ -109,6 +109,9 @@ QHash<int, QByteArray> RequestModel::roleNames() const {
         {FilesRole, "files"},
         {ChecksRole, "checks"},
         {UnverifiedRole, "unverified"},
+        {RefusedByChecksRole, "refusedByChecks"},
+        {FailedChecksRole, "failedChecks"},
+        {OverriddenRole, "overridden"},
     };
 }
 
@@ -221,6 +224,15 @@ QVariant RequestModel::roleValue(const SigningRequest& request, int role) const 
         return static_cast<int>(request.files.size());
     case UnverifiedRole:
         return request.anyCheckUnverified();
+    case RefusedByChecksRole:
+        // Open, with a failed check: it waits for the signer to sign it anyway or reject it.
+        return (request.state == RequestState::Received ||
+                request.state == RequestState::Pending) &&
+               request.anyCheckFailed();
+    case FailedChecksRole:
+        return request.failedChecks();
+    case OverriddenRole:
+        return request.overridden;
     case FilesRole: {
         QVariantList list;
         for (const RequestFile& file : request.files) {

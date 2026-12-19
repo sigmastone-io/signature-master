@@ -202,6 +202,7 @@ ApplicationWindow {
                     currentIndex: root.section
 
                     RequestsPage {
+                        bottomInset: toasts.implicitHeight > 0 ? toasts.implicitHeight + toasts.anchors.bottomMargin : 0
                     }
 
                     LogPage {
@@ -213,6 +214,7 @@ ApplicationWindow {
 
                 // The toasts, bottom centre over the content, newest at the bottom.
                 ColumnLayout {
+                    id: toasts
                     anchors.horizontalCenter: parent.horizontalCenter
                     anchors.bottom: parent.bottom
                     anchors.bottomMargin: 16

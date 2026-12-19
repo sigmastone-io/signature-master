@@ -13,6 +13,7 @@
 #include <QFile>
 #include <QJsonArray>
 #include <QJsonObject>
+#include <QSettings>
 #include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QTest>
@@ -66,6 +67,9 @@ private Q_SLOTS:
     void automaticSigningNeedsEveryCheckPassed();
     void unsetAllowListsKeepAutomaticSigningOff();
     void rejectionAndRefusalAreLogged();
+    void signingOverFailedChecksIsAPersonsCallAndIsLogged();
+    void badTokenAndUnusableCertificateAreAlwaysRefused();
+    void settingsEditedOnDiskAreReloaded();
     void logRoundTrips();
 
 private:
@@ -88,6 +92,7 @@ void SigningTest::init() {
     m_settings->setAutoSign(false);
     m_settings->setAllowedOwner(QStringLiteral("example-org"));
     m_settings->setAllowedRepositories({QStringLiteral("example-app")});
+    m_settings->setRefuseAutomatically(false);
     QFile::remove(m_dir.filePath(QStringLiteral("signatures.log")));
     m_log = std::make_unique<SignatureLog>(m_dir.filePath(QStringLiteral("signatures.log")));
     m_store = std::make_unique<RequestStore>(m_settings.get());
@@ -258,6 +263,7 @@ void SigningTest::rejectionAndRefusalAreLogged() {
                                 {QStringLiteral("size"), 3},
                                 {QStringLiteral("sha256"), sha256(QByteArrayLiteral("one"))}}}},
     };
+    m_settings->setRefuseAutomatically(true);
     QCOMPARE(m_store->create(bad, unverified()).status, 403);
     entries = m_log->readAll();
     QCOMPARE(entries.size(), 2);
@@ -270,6 +276,85 @@ void SigningTest::rejectionAndRefusalAreLogged() {
     QCOMPARE(entries.size(), 3);
     QCOMPARE(entries.last().outcome, QStringLiteral("expired"));
     QCOMPARE(entries.last().by, QStringLiteral("nobody"));
+}
+
+void SigningTest::signingOverFailedChecksIsAPersonsCallAndIsLogged() {
+    m_settings->setAutoSign(true);
+    m_settings->setAllowedRepositories({QStringLiteral("another-app")});
+
+    // Verified caller, every check green but the repository rule: it waits, even with automatic
+    // signing on.
+    const QString id = openRequest(verified(), {QByteArrayLiteral("one")});
+    QVERIFY(!id.isEmpty());
+    QVERIFY(m_store->find(id)->state == RequestState::Pending);
+    QVERIFY(m_store->find(id)->anyCheckFailed());
+    QTest::qWait(20);
+    QVERIFY(m_store->find(id)->state == RequestState::Pending);
+    QVERIFY(!m_store->beginSigning(id, QStringLiteral("automatic")));
+
+    // The signer signs it anyway.
+    QVERIFY(m_service->approve(id, QStringLiteral("tester")));
+    QTRY_VERIFY(m_store->find(id)->state == RequestState::Signed);
+    QVERIFY(m_store->find(id)->overridden);
+    const QList<LogEntry> entries = m_log->readAll();
+    QCOMPARE(entries.size(), 1);
+    QCOMPARE(entries.first().outcome, QStringLiteral("signed"));
+    QCOMPARE(entries.first().by, QStringLiteral("tester"));
+    QVERIFY(entries.first().reason.startsWith(QStringLiteral("signed over failed checks: ")));
+    QVERIFY(
+        entries.first().reason.contains(QStringLiteral("example-app is not on the allow list")));
+
+    // With "Refuse automatically" on, the same request is refused at once.
+    m_settings->setRefuseAutomatically(true);
+    QVERIFY(openRequest(verified(), {QByteArrayLiteral("one")}).isEmpty());
+    QVERIFY(m_store->requests().last().state == RequestState::Refused);
+}
+
+void SigningTest::badTokenAndUnusableCertificateAreAlwaysRefused() {
+    // A token that is present but wrong may be a forged request: never left to a person.
+    const AuthResult badToken{
+        CheckOutcome::Failed, QStringLiteral("token refused"), QStringLiteral("bad signature")};
+    QVERIFY(openRequest(badToken, {QByteArrayLiteral("one")}).isEmpty());
+    QVERIFY(m_store->requests().last().state == RequestState::Refused);
+
+    // A broken rule next to a bad token does not make it overridable either.
+    m_settings->setAllowedRepositories({QStringLiteral("another-app")});
+    QVERIFY(openRequest(badToken, {QByteArrayLiteral("one")}).isEmpty());
+    QVERIFY(m_store->requests().last().state == RequestState::Refused);
+
+    // Without a usable certificate there is nothing to sign with.
+    m_settings->setAllowedRepositories({QStringLiteral("example-app")});
+    m_store->setCertificateProbe([] { return CertificateInfo{}; });
+    QVERIFY(openRequest(verified(), {QByteArrayLiteral("one")}).isEmpty());
+    QVERIFY(m_store->requests().last().state == RequestState::Refused);
+}
+
+void SigningTest::settingsEditedOnDiskAreReloaded() {
+    QSignalSpy repositories(m_settings.get(), &Settings::allowedRepositoriesChanged);
+    QSignalSpy owner(m_settings.get(), &Settings::allowedOwnerChanged);
+
+    // The desk's own save reads back unchanged and announces nothing more than the change itself.
+    m_settings->addAllowedRepository(QStringLiteral("second-app"));
+    QCOMPARE(repositories.count(), 1);
+    QTest::qWait(600);
+    QCOMPARE(repositories.count(), 1);
+
+    // Another program edits the file while the desk runs.
+    {
+        QSettings other(m_dir.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
+        other.setValue(QStringLiteral("callers/repositories"),
+                       QStringList{QStringLiteral("example-app"), QStringLiteral("third-app")});
+        other.sync();
+    }
+    QTRY_COMPARE(repositories.count(), 2);
+    QCOMPARE(m_settings->allowedRepositories(),
+             (QStringList{QStringLiteral("example-app"), QStringLiteral("third-app")}));
+    QCOMPARE(owner.count(), 0);
+
+    // And the next request is checked against the new list.
+    const QString id = openRequest(verified(), {QByteArrayLiteral("one")});
+    QVERIFY(m_store->find(id)->check(QStringLiteral("repository"))->outcome ==
+            CheckOutcome::Passed);
 }
 
 void SigningTest::logRoundTrips() {

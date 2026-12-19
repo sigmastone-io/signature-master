@@ -123,6 +123,14 @@ void TrayController::notify(const QString& id, RequestState state) {
                              .arg(request->name(), request->refShort(), files, request->actor);
     switch (state) {
     case RequestState::Pending:
+        if (request->anyCheckFailed()) {
+            m_tray.showMessage(QStringLiteral("Signature requested, checks failed"),
+                               what + QStringLiteral(" ") + request->failedChecks() +
+                                   QStringLiteral(". Sign it anyway or reject it in the window."),
+                               QSystemTrayIcon::Warning,
+                               15000);
+            break;
+        }
         m_tray.showMessage(QStringLiteral("Signature requested"),
                            what + (request->anyCheckUnverified()
                                        ? QStringLiteral(" The caller is not verified.")

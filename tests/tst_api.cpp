@@ -62,6 +62,7 @@ private Q_SLOTS:
     void healthAnswers();
     void malformedManifestIsNotListed();
     void unknownOwnerIsRefusedAndListed();
+    void askedAboutUnknownOwner();
     void goodRequestBecomesPendingAfterUpload();
     void uploadLargerThanQtsDefaultIsTaken();
     void manifestOverTheLimitIsRefused();
@@ -93,6 +94,9 @@ void ApiTest::init() {
     m_settings->setWorkDirectory(m_dir.filePath(QStringLiteral("work")));
     m_settings->setAllowedOwner(QStringLiteral("example-org"));
     m_settings->setAllowedRepositories({QStringLiteral("example-app")});
+    // Most routes are tested with the old answer, a refusal at once; askedAboutUnknownOwner
+    // turns this off.
+    m_settings->setRefuseAutomatically(true);
     m_store = std::make_unique<RequestStore>(m_settings.get());
     m_store->setCertificateProbe([] {
         CertificateInfo info;
@@ -184,6 +188,30 @@ void ApiTest::unknownOwnerIsRefusedAndListed() {
     const HttpReply put = call(
         "PUT", QStringLiteral("/requests/%1/files/example-app-0.1.0-x64.msi").arg(id), m_payload);
     QCOMPARE(put.status, 409);
+}
+
+void ApiTest::askedAboutUnknownOwner() {
+    // With "Refuse automatically" off, a broken owner rule leaves the request to the signer. To
+    // the job it is an ordinary request: 201, then files, then pending.
+    m_settings->setRefuseAutomatically(false);
+    const QJsonObject manifest = manifestFor(
+        QStringLiteral("someone-else/example-app"), QStringLiteral("refs/tags/v0.1.0"), m_payload);
+    const HttpReply reply =
+        call("POST", QStringLiteral("/requests"), QJsonDocument(manifest).toJson());
+    QCOMPARE(reply.status, 201);
+    QCOMPARE(reply.body.value(QStringLiteral("state")).toString(), QStringLiteral("received"));
+    const QString id = reply.body.value(QStringLiteral("id")).toString();
+    const HttpReply put = call(
+        "PUT", QStringLiteral("/requests/%1/files/example-app-0.1.0-x64.msi").arg(id), m_payload);
+    QCOMPARE(put.status, 200);
+    QCOMPARE(put.body.value(QStringLiteral("state")).toString(), QStringLiteral("pending"));
+    QVERIFY(m_store->find(id)->anyCheckFailed());
+
+    // Rejected from the window, the job sees the reason.
+    QVERIFY(m_store->reject(id, m_store->find(id)->failedChecks()));
+    const HttpReply get = call("GET", QStringLiteral("/requests/%1").arg(id));
+    QCOMPARE(get.body.value(QStringLiteral("state")).toString(), QStringLiteral("rejected"));
+    QVERIFY(get.body.value(QStringLiteral("reason")).toString().contains(QStringLiteral("owner")));
 }
 
 void ApiTest::goodRequestBecomesPendingAfterUpload() {

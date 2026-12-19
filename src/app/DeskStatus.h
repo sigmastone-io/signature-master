@@ -73,12 +73,15 @@ public:
     // Makes a self-signed code signing certificate in the user's store and selects it. Returns
     // an empty string, or what went wrong.
     Q_INVOKABLE QString makeTestCertificate();
+    // Closes the listener and opens it again with the current address and port; a paused desk
+    // stays closed. The listening settings call it on every change, the window's Restart button
+    // on request.
+    Q_INVOKABLE void restartListener();
 
 Q_SIGNALS:
     void changed();
 
 private:
-    void restartListener();
     static QString reachableAddress(const QString& bindAddress);
 
     Settings* m_settings;

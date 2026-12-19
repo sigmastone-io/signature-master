@@ -3,15 +3,20 @@
 
 #pragma once
 
+#include <QFileSystemWatcher>
 #include <QObject>
 #include <QQmlEngine>
 #include <QSettings>
 #include <QString>
 #include <QStringList>
+#include <QTimer>
 
 // Every user-facing setting, persisted as it changes. Exposed to QML as the Settings singleton;
 // C++ reaches it through Settings::instance(). Nothing secret is kept here: the certificate PIN
 // goes to the credential store and never through this class.
+//
+// The file is watched: an edit made outside the window, while the desk runs, is read back and
+// takes effect at once, through the same change signals a change in the window sends.
 class Settings : public QObject {
     Q_OBJECT
     QML_ELEMENT
@@ -41,6 +46,10 @@ class Settings : public QObject {
     Q_PROPERTY(QStringList allowedRepositories READ allowedRepositories WRITE setAllowedRepositories
                    NOTIFY allowedRepositoriesChanged)
     Q_PROPERTY(QString allowedRefs READ allowedRefs WRITE setAllowedRefs NOTIFY allowedRefsChanged)
+    // Off (the default): a request whose owner, repository or ref check fails waits for the
+    // person at the desk to sign it anyway or refuse it. On: it is refused at once.
+    Q_PROPERTY(bool refuseAutomatically READ refuseAutomatically WRITE setRefuseAutomatically NOTIFY
+                   refuseAutomaticallyChanged)
 
     // Notices the person has dismissed, by key; a notice whose key is here stays hidden until
     // the state it describes goes away and comes back.
@@ -97,6 +106,12 @@ public:
     Q_INVOKABLE void removeAllowedRepository(const QString& repository);
     QString allowedRefs() const { return m_allowedRefs; }
     void setAllowedRefs(const QString& pattern);
+    bool refuseAutomatically() const { return m_refuseAutomatically; }
+    void setRefuseAutomatically(bool on);
+
+    // Reads the file again and announces every value that differs from the one in use. The
+    // watcher calls it; tests call it directly.
+    void reload();
 
     // Where signtool.exe is on this machine, from the newest Windows SDK, or empty.
     static QString locateSigntool();
@@ -115,14 +130,19 @@ Q_SIGNALS:
     void allowedOwnerChanged();
     void allowedRepositoriesChanged();
     void allowedRefsChanged();
+    void refuseAutomaticallyChanged();
     void dismissedNoticesChanged();
 
 private:
     void load();
+    void read();
+    void watch();
     template <typename T>
     bool update(const char* key, T& field, const T& value);
 
     QSettings m_store;
+    QFileSystemWatcher m_watcher;
+    QTimer m_reloadDelay;
     bool m_autoSign = false;
     bool m_rememberPin = false;
     QString m_certificateThumbprint;
@@ -135,5 +155,6 @@ private:
     QString m_allowedOwner;
     QStringList m_allowedRepositories;
     QString m_allowedRefs;
+    bool m_refuseAutomatically = false;
     QStringList m_dismissedNotices;
 };

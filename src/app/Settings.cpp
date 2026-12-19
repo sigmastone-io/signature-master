@@ -26,6 +26,7 @@ constexpr auto kWorkDirectory = "listening/workDirectory";
 constexpr auto kAllowedOwner = "callers/owner";
 constexpr auto kAllowedRepositories = "callers/repositories";
 constexpr auto kAllowedRefs = "callers/refs";
+constexpr auto kRefuseAutomatically = "callers/refuseAutomatically";
 constexpr auto kDismissedNotices = "notices/dismissed";
 
 constexpr auto kRunKey = "HKEY_CURRENT_USER\\Software\\Microsoft\\Windows\\CurrentVersion\\Run";
@@ -55,7 +56,11 @@ Settings::Settings(const QString& iniPath, QObject* parent)
 void Settings::load() {
     Q_ASSERT(g_instance == nullptr);
     g_instance = this;
+    read();
+    watch();
+}
 
+void Settings::read() {
     m_autoSign = m_store.value(QLatin1String(kAutoSign), false).toBool();
     m_rememberPin = m_store.value(QLatin1String(kRememberPin), false).toBool();
     m_certificateThumbprint = m_store.value(QLatin1String(kCertificateThumbprint)).toString();
@@ -78,7 +83,103 @@ void Settings::load() {
     m_allowedRepositories = m_store.value(QLatin1String(kAllowedRepositories)).toStringList();
     m_allowedRefs =
         m_store.value(QLatin1String(kAllowedRefs), QStringLiteral("refs/tags/v*")).toString();
+    m_refuseAutomatically = m_store.value(QLatin1String(kRefuseAutomatically), false).toBool();
     m_dismissedNotices = m_store.value(QLatin1String(kDismissedNotices)).toStringList();
+}
+
+void Settings::watch() {
+    // Editors and QSettings itself save by writing a new file and renaming it over the old one,
+    // which ends a watch on the file. The directory is watched too, and the file is watched again
+    // after each change. Several events for one save arrive close together; they are read once.
+    m_reloadDelay.setSingleShot(true);
+    m_reloadDelay.setInterval(250);
+    connect(&m_reloadDelay, &QTimer::timeout, this, [this] {
+        reload();
+        const QString file = QFileInfo(m_store.fileName()).absoluteFilePath();
+        if (QFileInfo::exists(file) && !m_watcher.files().contains(file)) {
+            m_watcher.addPath(file);
+        }
+    });
+    connect(&m_watcher, &QFileSystemWatcher::fileChanged, &m_reloadDelay, [this] {
+        m_reloadDelay.start();
+    });
+    connect(&m_watcher, &QFileSystemWatcher::directoryChanged, &m_reloadDelay, [this] {
+        m_reloadDelay.start();
+    });
+
+    const QFileInfo file(m_store.fileName());
+    if (QDir(file.absolutePath()).exists()) {
+        m_watcher.addPath(file.absolutePath());
+    }
+    if (file.exists()) {
+        m_watcher.addPath(file.absoluteFilePath());
+    }
+}
+
+void Settings::reload() {
+    // sync() takes in what another program wrote; the desk's own saves read back unchanged, so
+    // they announce nothing.
+    m_store.sync();
+
+    const bool autoSign = m_autoSign;
+    const bool rememberPin = m_rememberPin;
+    const QString certificateThumbprint = m_certificateThumbprint;
+    const QString timestampUrl = m_timestampUrl;
+    const QString signtoolPath = m_signtoolPath;
+    const QString bindAddress = m_bindAddress;
+    const int port = m_port;
+    const bool pauseListening = m_pauseListening;
+    const QString workDirectory = m_workDirectory;
+    const QString allowedOwner = m_allowedOwner;
+    const QStringList allowedRepositories = m_allowedRepositories;
+    const QString allowedRefs = m_allowedRefs;
+    const bool refuseAutomatically = m_refuseAutomatically;
+    const QStringList dismissedNotices = m_dismissedNotices;
+
+    read();
+
+    if (autoSign != m_autoSign) {
+        Q_EMIT autoSignChanged();
+    }
+    if (rememberPin != m_rememberPin) {
+        Q_EMIT rememberPinChanged();
+    }
+    if (certificateThumbprint != m_certificateThumbprint) {
+        Q_EMIT certificateThumbprintChanged();
+    }
+    if (timestampUrl != m_timestampUrl) {
+        Q_EMIT timestampUrlChanged();
+    }
+    if (signtoolPath != m_signtoolPath) {
+        Q_EMIT signtoolPathChanged();
+    }
+    if (bindAddress != m_bindAddress) {
+        Q_EMIT bindAddressChanged();
+    }
+    if (port != m_port) {
+        Q_EMIT portChanged();
+    }
+    if (pauseListening != m_pauseListening) {
+        Q_EMIT pauseListeningChanged();
+    }
+    if (workDirectory != m_workDirectory) {
+        Q_EMIT workDirectoryChanged();
+    }
+    if (allowedOwner != m_allowedOwner) {
+        Q_EMIT allowedOwnerChanged();
+    }
+    if (allowedRepositories != m_allowedRepositories) {
+        Q_EMIT allowedRepositoriesChanged();
+    }
+    if (allowedRefs != m_allowedRefs) {
+        Q_EMIT allowedRefsChanged();
+    }
+    if (refuseAutomatically != m_refuseAutomatically) {
+        Q_EMIT refuseAutomaticallyChanged();
+    }
+    if (dismissedNotices != m_dismissedNotices) {
+        Q_EMIT dismissedNoticesChanged();
+    }
 }
 
 bool Settings::isDismissed(const QString& key) const {
@@ -267,6 +368,12 @@ void Settings::removeAllowedRepository(const QString& repository) {
 void Settings::setAllowedRefs(const QString& pattern) {
     if (update(kAllowedRefs, m_allowedRefs, pattern.trimmed())) {
         Q_EMIT allowedRefsChanged();
+    }
+}
+
+void Settings::setRefuseAutomatically(bool on) {
+    if (update(kRefuseAutomatically, m_refuseAutomatically, on)) {
+        Q_EMIT refuseAutomaticallyChanged();
     }
 }
 

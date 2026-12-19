@@ -4,6 +4,7 @@
 #include "SigningRequest.h"
 
 #include <QJsonArray>
+#include <QStringList>
 
 QString toString(RequestState state) {
     switch (state) {
@@ -149,6 +150,16 @@ bool SigningRequest::anyCheckFailed() const {
         }
     }
     return false;
+}
+
+QString SigningRequest::failedChecks() const {
+    QStringList details;
+    for (const Check& item : checks) {
+        if (item.outcome == CheckOutcome::Failed) {
+            details.append(item.detail);
+        }
+    }
+    return details.join(QStringLiteral("; "));
 }
 
 bool SigningRequest::anyCheckUnverified() const {

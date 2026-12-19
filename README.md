@@ -50,6 +50,14 @@ thumbprint, and the card's middleware or the cloud signing client does the rest.
   or a repository out of the box; until they are set, those checks are unverified, so a person
   can approve a request and nothing is signed automatically. The ref pattern starts as
   `refs/tags/v*`.
+- **Failed rules are your call.** A request that breaks the owner, repository or ref rule waits
+  on the Requests page, which says why the checks refuse it: you reject it or sign it anyway, and
+  a signature over failed checks is marked as such in the log. Turn on *Refuse automatically* in
+  Settings, Access to refuse such requests at once instead. A bad token and an unusable
+  certificate are always refused.
+- **Settings edited outside the window** take effect at once: the desk watches its settings file
+  and reads it again when it changes. Settings, Listening has a Restart button for the HTTP
+  listener.
 - **Signing with `signtool`**: SHA-256 digests, an RFC 3161 timestamp, a check that the signed copy
   carries the chosen certificate, and `signtool verify /pa` for a publicly trusted certificate.
 - **Automatic signing**, off by default, for verified requests whose every check passed.
@@ -194,11 +202,13 @@ The routes, the manifest, the request and its states are in
 - **Every request says who sent it, and the token proves it.** A GitHub Actions ID token is
   verified against GitHub's published keys: issuer, expiry, the audience equal to the SHA-256 of
   the body received, `repository_owner` equal to the allowed owner, and `repository`, `ref`, `sha`
-  and `run_id` equal to the manifest. A token that fails any of these refuses the request.
+  and `run_id` equal to the manifest. A token that fails any of these refuses the request, and
+  no setting lets a person sign over it.
 - **What the job sends is what gets signed.** Each uploaded file must match the size and SHA-256
   in the manifest; a mismatch refuses the whole request.
 - **A person decides unless they chose otherwise.** Automatic signing is off by default and never
-  applies to an unverified request or one with a failed check.
+  applies to an unverified request or one with a failed check. Signing over a failed owner,
+  repository or ref rule is a person's decision, and the log records it as one.
 - **The job checks what comes back.** `Request-Signature.ps1` verifies the signer, the status and
   the timestamp before it replaces anything.
 - **Everything is recorded.** The signature log is append-only JSON lines in
@@ -207,9 +217,11 @@ The routes, the manifest, the request and its states are in
   altered in flight without being refused, but on the LAN the files travel unencrypted. Never
   forward a port to the desk; to reach it from elsewhere, put a tunnel in front that terminates
   TLS and forwards to the desk on the same machine.
-- **Reachable from outside means anyone may ask.** Requests from strangers are refused when they
-  fail the owner, repository or ref rules, and listed as unverified when they carry no token;
-  only a person approves an unverified request. Set the allow lists before exposing the desk.
+- **Reachable from outside means anyone may ask.** Requests from strangers fail the owner,
+  repository or ref rules, or are listed as unverified when they carry no token; only a person
+  signs either. A request that fails a rule still uploads its files and waits unless *Refuse
+  automatically* is on, so turn it on, and set the allow lists, before exposing the desk to
+  callers you do not know.
 - **The PIN or login.** A card's own dialog asks for its PIN, and a cloud client asks for its own
   login; the desk sees neither. Keeping a card's PIN in Windows Credential Manager, so automatic
   signing can run unattended with a card, is planned and not built; its setting is disabled. It

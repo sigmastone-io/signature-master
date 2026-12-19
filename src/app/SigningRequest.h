@@ -58,6 +58,8 @@ struct SigningRequest {
     RequestState state = RequestState::Received;
     QString reason;
     QString approvedBy; // the signer, or "automatic"
+    // The checks refused it and the signer signed it anyway.
+    bool overridden = false;
     QString workDir;
     QList<RequestFile> files;
     QList<Check> checks;
@@ -67,6 +69,8 @@ struct SigningRequest {
     QString refShort() const; // the tag name for refs/tags/*, else the ref
     bool allFilesReceived() const;
     bool anyCheckFailed() const;
+    // The details of the failed checks, joined, for a reason line.
+    QString failedChecks() const;
     bool anyCheckUnverified() const;
     const Check* check(const QString& key) const;
     Check* check(const QString& key);

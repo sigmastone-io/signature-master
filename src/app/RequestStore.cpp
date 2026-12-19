@@ -133,10 +133,8 @@ RequestStore::Reply RequestStore::create(const QJsonObject& manifest, const Auth
     }
 
     // The checks, in the order the window shows them.
-    request.checks.append({QLatin1String(kIdentity),
-                           QStringLiteral("Caller identity"),
-                           auth.outcome,
-                           auth.detail});
+    request.checks.append(
+        {QLatin1String(kIdentity), QStringLiteral("Caller identity"), auth.outcome, auth.detail});
 
     // An allow list that is not set is no opinion: its check is unverified, which leaves the
     // request to a person and keeps it from being signed automatically.
@@ -209,7 +207,12 @@ RequestStore::Reply RequestStore::create(const QJsonObject& manifest, const Auth
 
     m_lastRequestAt = request.requestedAt;
 
-    if (request.anyCheckFailed()) {
+    // A failed check refuses the request at once, unless the only failures are rules the person
+    // at the desk set (owner, repository, ref) and the settings leave such a request to them. A
+    // bad token or an unusable certificate is always refused: the first may be a forged request,
+    // and the second cannot sign.
+    if (request.anyCheckFailed() &&
+        !(m_settings != nullptr && !m_settings->refuseAutomatically() && overridable(request))) {
         QString reason;
         for (const Check& item : request.checks) {
             if (item.outcome == CheckOutcome::Failed) {
@@ -363,9 +366,32 @@ bool RequestStore::beginSigning(const QString& id, const QString& by) {
     if (request == nullptr || request->state != RequestState::Pending) {
         return false;
     }
-    request->approvedBy = by.trimmed().isEmpty() ? QStringLiteral("signer") : by.trimmed();
+    const QString signer = by.trimmed().isEmpty() ? QStringLiteral("signer") : by.trimmed();
+    if (request->anyCheckFailed()) {
+        // Only a person may sign over failed checks, and only the ones a person may override.
+        if (signer == QStringLiteral("automatic") || !overridable(*request)) {
+            return false;
+        }
+        request->overridden = true;
+    }
+    request->approvedBy = signer;
     transition(*request, RequestState::Signing, QString());
     return true;
+}
+
+bool RequestStore::overridable(const SigningRequest& request) {
+    bool anyFailed = false;
+    for (const Check& item : request.checks) {
+        if (item.outcome != CheckOutcome::Failed) {
+            continue;
+        }
+        anyFailed = true;
+        if (item.key != QLatin1String(kOwner) && item.key != QLatin1String(kRepository) &&
+            item.key != QLatin1String(kRef)) {
+            return false;
+        }
+    }
+    return anyFailed;
 }
 
 bool RequestStore::markFileSigning(const QString& id, const QString& name) {
@@ -513,6 +539,12 @@ void RequestStore::record(const SigningRequest& request, RequestState state) {
     entry.outcome = toString(state);
     entry.by = by;
     entry.reason = request.reason;
+    if (request.overridden && (state == RequestState::Signed || state == RequestState::Failed)) {
+        // The audit trail says which checks were signed over.
+        const QString over =
+            QStringLiteral("signed over failed checks: %1").arg(request.failedChecks());
+        entry.reason = entry.reason.isEmpty() ? over : entry.reason + QStringLiteral("; ") + over;
+    }
     if (request.files.isEmpty()) {
         m_log->append(entry);
         return;
@@ -527,6 +559,12 @@ void RequestStore::record(const SigningRequest& request, RequestState state) {
             line.outcome = file.state == FileState::Signed ? QStringLiteral("signed")
                                                            : QStringLiteral("failed");
             line.reason = file.state == FileState::Signed ? QString() : request.reason;
+            if (request.overridden) {
+                const QString over =
+                    QStringLiteral("signed over failed checks: %1").arg(request.failedChecks());
+                line.reason =
+                    line.reason.isEmpty() ? over : line.reason + QStringLiteral("; ") + over;
+            }
         }
         m_log->append(line);
     }

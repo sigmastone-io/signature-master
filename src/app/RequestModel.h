@@ -48,6 +48,9 @@ public:
         FilesRole,
         ChecksRole,
         UnverifiedRole,
+        RefusedByChecksRole,
+        FailedChecksRole,
+        OverriddenRole,
     };
 
     RequestModel(RequestStore* store, SigningService* signing, QObject* parent = nullptr);

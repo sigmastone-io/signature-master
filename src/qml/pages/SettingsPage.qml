@@ -393,6 +393,14 @@ Item {
                                     color: Desk.listening ? Theme.signed : (Settings.pauseListening ? Theme.muted : Theme.refused)
                                     wrapMode: Text.WordWrap
                                 }
+
+                                Button {
+                                    text: "Restart"
+                                    enabled: !Settings.pauseListening
+                                    ToolTip.visible: hovered
+                                    ToolTip.text: "Close the port and open it again with this address and port"
+                                    onClicked: Desk.restartListener()
+                                }
                             }
 
                             ToggleRow {
@@ -525,6 +533,13 @@ Item {
                                 mono: true
                                 hint: "A glob over the full ref. Release tags are refs/tags/v*."
                                 onCommitted: text => Settings.allowedRefs = text
+                            }
+
+                            ToggleRow {
+                                title: "Refuse automatically"
+                                description: "A request that breaks the owner, repository or ref rule is refused at once. Off: it waits on the Requests page, where you sign it anyway or reject it, and a signature over failed checks is marked in the log. A bad token or an unusable certificate is always refused."
+                                checked: Settings.refuseAutomatically
+                                onToggled: checked => Settings.refuseAutomatically = checked
                             }
                         }
                     }
