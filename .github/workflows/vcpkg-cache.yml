@@ -1,0 +1,49 @@
+# SPDX-FileCopyrightText: 2026 Sigmastone OÜ
+# SPDX-License-Identifier: Apache-2.0
+
+name: Keep the vcpkg cache
+
+# GitHub deletes an Actions cache entry that nobody has read for seven days, and builds here can be
+# further apart than that. A build reads the entry only when its runner's own binary cache lacks it,
+# so this job reads it twice a week to keep it alive for the runner that will need it. It restores
+# on the same Windows runner the build uses, so the key, the path and the compression match what
+# the build saved. A miss fails the job, because the next new runner would build Qt from source; the
+# runner forgets that it had the entry, so the next push to dev saves it again.
+
+on:
+  schedule:
+    - cron: "17 5 * * 1,4"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  touch:
+    name: Read the vcpkg cache entry
+    runs-on: [ self-hosted, Windows, X64, msvc, wix ]
+    timeout-minutes: 30
+
+    env:
+      VCPKG_CACHE: C:\vcpkg-cache   # as in build.yml
+
+    steps:
+    - uses: actions/checkout@v7
+
+    - name: Name the vcpkg cache entry
+      id: vcpkg-cache
+      shell: pwsh
+      run: ./ci/Get-VcpkgCacheKey.ps1
+
+    - uses: actions/cache/restore@v6
+      with:
+        path: build/vcpkg-seed
+        key: ${{ steps.vcpkg-cache.outputs.key }}
+        fail-on-cache-miss: true
+
+    # The build skips saving on a runner that records having the entry; without the record, the
+    # next push to dev saves it again.
+    - name: Forget the entry on this runner
+      if: failure()
+      shell: pwsh
+      run: Remove-Item -Force -ErrorAction SilentlyContinue (Join-Path $env:VCPKG_CACHE 'gha-${{ steps.vcpkg-cache.outputs.key }}')

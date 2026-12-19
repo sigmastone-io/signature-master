@@ -14,12 +14,18 @@
     When the checkout does not have the commit named by `builtin-baseline` in vcpkg.json, it is
     fast-forwarded and vcpkg is bootstrapped again. VCPKG_ROOT and VCPKG_BINARY_SOURCES are
     written to GITHUB_ENV for the steps that follow.
+
+    -Seed is a directory laid out like the binary cache, restored from the Actions cache by the
+    workflow (see ci/Export-VcpkgPackages.ps1 for how it is made). Every package in it that the
+    binary cache lacks is copied in, so a runner whose cache is empty restores Qt instead of
+    building it.
 #>
 
 [CmdletBinding()]
 param(
     [string] $Root = $(if ($env:VCPKG_ROOT) { $env:VCPKG_ROOT } else { 'C:\vcpkg' }),
-    [string] $Cache = 'C:\vcpkg-cache'
+    [string] $Cache = 'C:\vcpkg-cache',
+    [string] $Seed
 )
 
 $ErrorActionPreference = 'Stop'
@@ -50,6 +56,19 @@ if ($bootstrap -or -not (Test-Path (Join-Path $Root 'vcpkg.exe'))) {
 }
 
 New-Item -ItemType Directory -Force $Cache | Out-Null
+
+if ($Seed -and (Test-Path $Seed)) {
+    $seeded = 0
+    foreach ($zip in Get-ChildItem $Seed -Recurse -File -Filter '*.zip') {
+        $target = Join-Path $Cache $zip.FullName.Substring((Resolve-Path $Seed).Path.Length + 1)
+        if (-not (Test-Path $target)) {
+            New-Item -ItemType Directory -Force (Split-Path $target) | Out-Null
+            Copy-Item $zip.FullName $target
+            $seeded++
+        }
+    }
+    Write-Host "Copied $seeded packages from $Seed into $Cache"
+}
 
 if ($env:GITHUB_ENV) {
     Add-Content $env:GITHUB_ENV "VCPKG_ROOT=$Root"

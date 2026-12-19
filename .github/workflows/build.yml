@@ -13,9 +13,10 @@ name: Build
 # the certificate is) before anything is published: signature-master.exe between staging and
 # packaging, then the MSI. scripts/Request-Signature.ps1 sends each with the run's GitHub Actions
 # OIDC token and puts the signed copy in its place; it waits up to an hour, and anything but a
-# signed file fails the run. Two repository variables say where and with what: SIGNING_DESK (the
-# desk's address) and SIGNING_THUMBPRINT (the SHA-1 thumbprint the signature must carry). A manual
-# run signs nothing and says so.
+# signed file fails the run. Last, packaging/windows/check-signatures.ps1 opens the signed MSI and
+# fails the run unless the MSI and the executable inside it carry the signature. Two repository
+# variables say where and with what: SIGNING_DESK (the desk's address) and SIGNING_THUMBPRINT (the
+# SHA-1 thumbprint the signature must carry). A manual run signs nothing and says so.
 
 on:
   push:
@@ -52,6 +53,9 @@ jobs:
       contents: read
       id-token: write   # the OIDC token a tag run proves itself to the signing desk with
 
+    env:
+      VCPKG_CACHE: C:\vcpkg-cache   # the runner's files binary cache, kept between jobs
+
     outputs:
       version: ${{ steps.plan.outputs.version }}
       release: ${{ steps.plan.outputs.release }}
@@ -81,13 +85,60 @@ jobs:
         if (-not '${{ vars.SIGNING_THUMBPRINT }}') { throw 'The repository variable SIGNING_THUMBPRINT is not set' }
         ./scripts/Test-SigningDesk.ps1
 
+    # The runner's vcpkg binary cache (VCPKG_CACHE) is the fast path. The Actions cache stands
+    # behind it for a runner whose own cache is empty, a new or rebuilt one, which would otherwise
+    # spend an hour and a half building Qt. A runner that has already restored or saved the
+    # current entry skips both; a file named after the key in its cache records that. Only pushes
+    # to dev save, because an entry saved on a tag or a pull request is visible to that ref alone,
+    # while dev's entries are visible to every ref. vcpkg-cache.yml keeps the entry from expiring.
+    - name: Name the vcpkg cache entry
+      id: vcpkg-cache
+      shell: pwsh
+      run: |
+        $key = ./ci/Get-VcpkgCacheKey.ps1
+        $warm = Test-Path (Join-Path $env:VCPKG_CACHE "gha-$key")
+        "warm=$($warm.ToString().ToLowerInvariant())" >> $env:GITHUB_OUTPUT
+        Write-Host "This runner has $key already: $warm"
+
+    - name: Restore the vcpkg packages from the Actions cache
+      id: vcpkg-restore
+      if: steps.vcpkg-cache.outputs.warm != 'true'
+      uses: actions/cache/restore@v6
+      with:
+        path: build/vcpkg-seed
+        key: ${{ steps.vcpkg-cache.outputs.key }}
+
     - name: Set up vcpkg
       shell: pwsh
-      run: ./ci/Initialize-Vcpkg.ps1
+      run: ./ci/Initialize-Vcpkg.ps1 -Cache $env:VCPKG_CACHE -Seed build\vcpkg-seed
 
     - name: Build and test
       shell: pwsh
       run: ./ci/Build.ps1 -Version '${{ steps.plan.outputs.version }}'
+
+    - name: Collect the vcpkg packages for the Actions cache
+      if: >-
+        steps.vcpkg-cache.outputs.warm != 'true' && steps.vcpkg-restore.outputs.cache-hit != 'true'
+        && github.event_name == 'push' && github.ref == 'refs/heads/dev'
+      shell: pwsh
+      run: ./ci/Export-VcpkgPackages.ps1 -Installed build\release\vcpkg_installed -Cache $env:VCPKG_CACHE -Destination build\vcpkg-seed
+
+    - name: Save the vcpkg packages to the Actions cache
+      id: vcpkg-save
+      if: >-
+        steps.vcpkg-cache.outputs.warm != 'true' && steps.vcpkg-restore.outputs.cache-hit != 'true'
+        && github.event_name == 'push' && github.ref == 'refs/heads/dev'
+      uses: actions/cache/save@v6
+      with:
+        path: build/vcpkg-seed
+        key: ${{ steps.vcpkg-cache.outputs.key }}
+
+    - name: Remember that this runner has the vcpkg cache entry
+      if: >-
+        steps.vcpkg-cache.outputs.warm != 'true'
+        && (steps.vcpkg-restore.outputs.cache-hit == 'true' || steps.vcpkg-save.outcome == 'success')
+      shell: pwsh
+      run: New-Item -ItemType File -Force (Join-Path $env:VCPKG_CACHE 'gha-${{ steps.vcpkg-cache.outputs.key }}') | Out-Null
 
     # The MSI is built in two halves so the executable can be signed between them: the stage is
     # what the MSI packs. Only signature-master.exe is ours there; the Qt and vcpkg libraries and
@@ -127,6 +178,25 @@ jobs:
         SIGNING_THUMBPRINT: ${{ vars.SIGNING_THUMBPRINT }}
       run: |
         ./scripts/Request-Signature.ps1 -TimeoutMinutes 60 -Files 'build\msi\signature-master-${{ steps.plan.outputs.version }}-x64.msi'
+
+    # The package as it will be published, opened: the program inside it is the signed one, and
+    # nothing else executable is in it unclassified. signature-master.exe is the only program we
+    # build; every library beside it comes from Qt (its modules, plugins and QML plugins), vcpkg,
+    # the VC runtime or DirectX. A new library fails this step until it is named here.
+    - name: Check every file of ours in the MSI is signed
+      if: startsWith(github.ref, 'refs/tags/v')
+      shell: pwsh
+      env:
+        SIGNING_THUMBPRINT: ${{ vars.SIGNING_THUMBPRINT }}
+      run: |
+        ./packaging/windows/check-signatures.ps1 -Thumbprint $env:SIGNING_THUMBPRINT `
+          -Package 'build\msi\signature-master-${{ steps.plan.outputs.version }}-x64.msi' `
+          -Ours 'signature-master.exe' `
+          -ThirdParty 'Qt6*.dll', 'q*.dll', '*plugin.dll', `
+                      'brotli*.dll', 'bz2.dll', 'double-conversion.dll', 'freetype.dll', 'harfbuzz.dll', `
+                      'libcrypto-3-x64.dll', 'libpng16.dll', 'md4c.dll', 'pcre2-16.dll', 'z.dll', 'zstd.dll', `
+                      'concrt140.dll', 'msvcp140*.dll', 'vcruntime140*.dll', `
+                      'd3dcompiler_47.dll', 'dxcompiler.dll', 'dxil.dll'
 
     - name: Note that a manual run is not signed
       if: github.event_name == 'workflow_dispatch' && !startsWith(github.ref, 'refs/tags/v')
