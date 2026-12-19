@@ -1,6 +1,6 @@
 # Screenshots
 
-Signature Master 0.1.0 on Windows 11 at 125% scaling, with the self-signed test certificate and
+Signature Master 0.2.1 on Windows 11 at 125% scaling, with the self-signed test certificate and
 requests made by a script against a desk listening on the loopback address. The repositories and
 runs in them are examples.
 
