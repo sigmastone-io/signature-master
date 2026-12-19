@@ -92,6 +92,32 @@ first:
 Get-Content .\signature-master-0.1.0-x64.msi.sha256
 ```
 
+### Removal
+
+Remove the desk in **Settings, Apps** like any other application. Uninstall removes the program,
+the Start menu shortcut, and these, for the user who uninstalls:
+
+- the **Start with Windows** entry;
+- the cache in `%LOCALAPPDATA%\Sigmastone\SignatureMaster\cache`;
+- the files of unfinished requests in `%LOCALAPPDATA%\Sigmastone\SignatureMaster\work`.
+
+It then asks whether to remove your settings and the signature log as well. **Yes** removes the
+settings file `%APPDATA%\Sigmastone\SignatureMaster.ini` and the folder
+`%LOCALAPPDATA%\Sigmastone\SignatureMaster`, with the signature log `signatures.log` in it. **No**,
+the default, keeps them for a later install. The question is only asked if there is something to
+remove.
+
+A silent uninstall asks nothing and keeps the settings and the log. To remove them as well, add
+`REMOVEUSERDATA=1`:
+
+```powershell
+msiexec /x signature-master-0.1.0-x64.msi /qn REMOVEUSERDATA=1
+```
+
+An upgrade to a newer version neither asks nor removes anything of yours. Other users' settings
+and logs on the same machine stay where they are, and so do the certificates in your certificate
+store, including a test certificate the desk made.
+
 ## Quick start
 
 1. Start Signature Master from the Start menu. The window opens on Requests; closing it hides the
@@ -273,6 +299,11 @@ WiX 5.0.2 into `build\msi\signature-master-<version>-x64.msi`. The WiX tool is i
 as a .NET global tool; WiX 6 and later are not used. The version must start with the one in
 `CMakeLists.txt`; a pre-release suffix is kept in the file name and in what the application
 reports.
+
+The MSI also carries two custom actions for removal: the question about the settings and the
+removal of the Start with Windows entry. They are built with the application from
+`packaging/windows/uninstall-actions.cpp` into a small DLL, which goes into the MSI and is not
+installed.
 
 The icon is `src/qml/icons/app.svg`; `packaging/windows/signature-master.ico` is rendered from it
 with `cmake --build --preset dev --target icon` and committed.

@@ -5,18 +5,21 @@
 <!--
   The Signature Master MSI: the application and the Qt runtime beside it, a Start menu shortcut,
   nothing else. No service, no settings; the application keeps its own settings per user and
-  registers itself for "Start with Windows" from inside.
+  registers itself for "Start with Windows" from inside. Removing the product cleans up after the
+  application for the user who removes it, and asks before it removes that user's settings and
+  signature log; see "Removal" below.
 
   Per machine, into Program Files, because a tray application that signs release files belongs
   to the machine rather than to a profile, and because the signing certificate's card driver is
   installed per machine too.
 
-  Three preprocessor variables, all supplied by build-msi.ps1:
+  Four preprocessor variables, all supplied by build-msi.ps1:
 
-    Version   the MSI ProductVersion - three numeric fields, no pre-release suffix
-    StageDir  the directory holding the executable and its runtime, as `cmake -install` laid it
-              out; every file under it is packaged
-    IconFile  the .ico shown in Add or Remove Programs and on the shortcut
+    Version     the MSI ProductVersion - three numeric fields, no pre-release suffix
+    StageDir    the directory holding the executable and its runtime, as `cmake -install` laid
+                it out; every file under it is packaged
+    IconFile    the .ico shown in Add or Remove Programs and on the shortcut
+    ActionsDll  the custom actions DLL, built from uninstall-actions.cpp
 -->
 
 <Wix xmlns="http://wixtoolset.org/schemas/v4/wxs"
@@ -86,9 +89,97 @@
       </Component>
     </ComponentGroup>
 
+    <!--
+      Removal. Windows Installer removes what it installed; the application writes more, per
+      user, and that is cleaned up here for the user who removes the product:
+
+        always     the QML cache and the default work directory, which only hold what the
+                   application rebuilds or wipes at its next start, and the "Start with Windows"
+                   entry, which would point at the removed executable
+        on request the settings file and the data directory with the signature log in it, which
+                   is an audit trail
+
+      The request is a Yes/No message box (AskAboutUserData in uninstall-actions.cpp) with No as
+      the default. Windows Installer shows it itself, so it appears with the progress dialog that
+      Settings, Apps opens; a custom dialog would not, because that uninstall runs with the basic
+      user interface. A silent removal (msiexec /x ... /qn) has no answer and keeps the data,
+      unless REMOVEUSERDATA=1 is on its command line; REMOVEUSERDATA set to anything asks
+      nothing.
+
+      An upgrade removes the older version too, with UPGRADINGPRODUCTCODE set. Then nothing here
+      runs: no question, and the user's data and "Start with Windows" stay as they are.
+
+      Other users' profiles are not touched; Windows Installer reaches only the profile of the
+      user who removes the product. Each folder is removed only once it is empty, so a sibling's
+      data under Sigmastone stays.
+    -->
+    <Property Id="REMOVEUSERDATA" Secure="yes" />
+    <SetProperty Id="SM_REMOVING" Value="1" After="LaunchConditions" Sequence="execute"
+        Condition="REMOVE=&quot;ALL&quot; AND NOT UPGRADINGPRODUCTCODE" />
+    <SetProperty Id="SM_SETTINGSFILE" Value="[AppDataFolder]Sigmastone\SignatureMaster.ini"
+        After="SetSM_REMOVING" Sequence="execute" Condition="SM_REMOVING" />
+    <SetProperty Id="SM_ROAMINGDIR" Value="[AppDataFolder]Sigmastone\"
+        After="SetSM_SETTINGSFILE" Sequence="execute" Condition="SM_REMOVING" />
+    <SetProperty Id="SM_LOCALDIR" Value="[LocalAppDataFolder]Sigmastone\"
+        After="SetSM_ROAMINGDIR" Sequence="execute" Condition="SM_REMOVING" />
+    <SetProperty Id="SM_DATADIR" Value="[LocalAppDataFolder]Sigmastone\SignatureMaster\"
+        After="SetSM_LOCALDIR" Sequence="execute" Condition="SM_REMOVING" />
+    <SetProperty Id="SM_CACHEDIR" Value="[LocalAppDataFolder]Sigmastone\SignatureMaster\cache\"
+        After="SetSM_DATADIR" Sequence="execute" Condition="SM_REMOVING" />
+    <SetProperty Id="SM_WORKDIR" Value="[LocalAppDataFolder]Sigmastone\SignatureMaster\work\"
+        After="SetSM_CACHEDIR" Sequence="execute" Condition="SM_REMOVING" />
+    <SetProperty Id="SM_UNINSTALLQUESTION"
+        Value="Remove your settings and signature log as well?&#13;&#10;&#13;&#10;Yes removes the settings file [SM_SETTINGSFILE] and the folder [SM_DATADIR], with the signature log in it.&#13;&#10;&#13;&#10;No keeps them for a later install.&#13;&#10;&#13;&#10;Either way, the cache, the files of unfinished requests and the Start with Windows entry are removed."
+        After="SetSM_WORKDIR" Sequence="execute" Condition="SM_REMOVING" />
+    <!-- AskAboutUserData runs here, between the two groups. -->
+    <SetProperty Id="SM_REMOVESETTINGS" Value="[SM_ROAMINGDIR]"
+        After="AskAboutUserData" Sequence="execute"
+        Condition="SM_REMOVING AND REMOVEUSERDATA=&quot;1&quot;" />
+    <SetProperty Id="SM_REMOVEDATA" Value="[SM_DATADIR]"
+        After="SetSM_REMOVESETTINGS" Sequence="execute"
+        Condition="SM_REMOVING AND REMOVEUSERDATA=&quot;1&quot;" />
+
+    <Binary Id="UninstallActions" SourceFile="$(var.ActionsDll)" />
+    <CustomAction
+        Id="AskAboutUserData"
+        BinaryRef="UninstallActions"
+        DllEntry="AskAboutUserData"
+        Execute="immediate"
+        Return="ignore" />
+    <CustomAction
+        Id="RemoveStartWithWindows"
+        BinaryRef="UninstallActions"
+        DllEntry="RemoveStartWithWindows"
+        Execute="deferred"
+        Impersonate="yes"
+        Return="ignore" />
+    <InstallExecuteSequence>
+      <!-- Before util's RemoveFolderEx action, which reads the folder properties and is
+           scheduled before CostInitialize. -->
+      <Custom Action="AskAboutUserData" After="SetSM_UNINSTALLQUESTION"
+          Condition="SM_REMOVING AND NOT REMOVEUSERDATA" />
+      <Custom Action="RemoveStartWithWindows" Before="InstallFinalize" Condition="SM_REMOVING" />
+    </InstallExecuteSequence>
+
+    <ComponentGroup Id="Removal" Directory="INSTALLFOLDER">
+      <!-- Per user, like the shortcut: keyed on a per-user value. A property that is not set
+           leaves its row out, so the rows on request do nothing unless the answer was Yes. -->
+      <Component Id="UserDataRemoval" Guid="0b7e4d6a-58c1-4f2e-a3d9-7c6e1b9f2d58">
+        <RegistryValue Root="HKCU" Key="Software\Sigmastone\SignatureMaster" Name="UserDataRemoval" Type="integer" Value="1" KeyPath="yes" />
+        <util:RemoveFolderEx Id="RemoveCache" Property="SM_CACHEDIR" On="uninstall" />
+        <util:RemoveFolderEx Id="RemoveWork" Property="SM_WORKDIR" On="uninstall" />
+        <util:RemoveFolderEx Id="RemoveData" Property="SM_REMOVEDATA" On="uninstall" />
+        <RemoveFile Id="RemoveSettings" Property="SM_REMOVESETTINGS" Name="SignatureMaster.ini" On="uninstall" />
+        <RemoveFolder Id="RemoveDataFolder" Property="SM_DATADIR" On="uninstall" />
+        <RemoveFolder Id="RemoveLocalFolder" Property="SM_LOCALDIR" On="uninstall" />
+        <RemoveFolder Id="RemoveRoamingFolder" Property="SM_ROAMINGDIR" On="uninstall" />
+      </Component>
+    </ComponentGroup>
+
     <Feature Id="Desk" Title="Signature Master" Level="1">
       <ComponentGroupRef Id="Application" />
       <ComponentGroupRef Id="Shortcuts" />
+      <ComponentGroupRef Id="Removal" />
     </Feature>
 
   </Package>

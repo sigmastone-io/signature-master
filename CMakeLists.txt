@@ -53,6 +53,9 @@ qt_standard_project_setup(REQUIRES 6.8)
 
 add_subdirectory(src)
 add_subdirectory(tools/render-icon)
+if(WIN32)
+    add_subdirectory(packaging/windows)
+endif()
 
 enable_testing()
 add_subdirectory(tests)
