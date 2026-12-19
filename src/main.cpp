@@ -101,7 +101,11 @@ int main(int argc, char* argv[]) {
     QObject::connect(&tray, &TrayController::quitRequested, &app, &QCoreApplication::quit);
 
     if (!parser.isSet(hiddenOption)) {
+        // Ask for the foreground as the tray's Open does; show() alone can leave the window
+        // behind others when the user switched windows while the desk was starting.
         window->show();
+        window->raise();
+        window->requestActivate();
     }
     return QCoreApplication::exec();
 }
