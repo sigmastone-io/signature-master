@@ -11,7 +11,8 @@
       1. configure and build the `release` CMake preset (the Visual Studio developer environment
          is loaded if cl.exe is not already on the path);
       2. install the executable and its Qt runtime into a clean staging directory;
-      3. package the staging directory with WiX.
+      3. package the staging directory, and the custom actions DLL the build made beside it,
+         with WiX.
 
         .\packaging\windows\build-msi.ps1
 
@@ -89,6 +90,12 @@ try {
     if (-not (Test-Path $exe)) {
         throw "No executable in '$stage'"
     }
+    # Built with the application, never staged: it goes into the MSI's Binary table, not into
+    # Program Files.
+    $actions = Join-Path $root "build\release\packaging\windows\uninstall-actions.dll"
+    if (-not (Test-Path $actions)) {
+        throw "No custom actions DLL at '$actions'"
+    }
     if ($StageOnly) {
         Write-Host "Staged $stage"
         return
@@ -100,7 +107,8 @@ try {
         dotnet tool install --global wix --version $WixVersion
         if ($LASTEXITCODE -ne 0) { throw "Could not install the WiX toolset" }
     }
-    # The Util extension, for closing a running desk before an upgrade; a no-op when present.
+    # The Util extension, for closing a running desk before an upgrade and for removing the
+    # application's folders; a no-op when present.
     # Global, so that no .wix cache lands beside the project.
     wix extension add --global "WixToolset.Util.wixext/$WixVersion" 2>&1 | Out-Null
 
@@ -114,6 +122,7 @@ try {
         -d Version="$msiVersion" `
         -d StageDir="$stage" `
         -d IconFile="$icon" `
+        -d ActionsDll="$actions" `
         -o $output `
         packaging\windows\signature-master.wxs
     if ($LASTEXITCODE -ne 0) { throw "wix build failed" }
